@@ -6,6 +6,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+use super::header;
+use crate::filter::{filter_fn_one, Filter, One};
+use crate::reject::Rejection;
+use crate::reply::{Reply, Response};
 use bytes::Bytes;
 use futures_util::{future, ready, FutureExt, Sink, Stream, TryFutureExt};
 use headers::{Connection, HeaderMapExt, SecWebsocketAccept, SecWebsocketKey, Upgrade};
@@ -14,11 +18,7 @@ use tokio_tungstenite::{
     tungstenite::protocol::{self, frame::Utf8Bytes, WebSocketConfig},
     WebSocketStream,
 };
-
-use super::header;
-use crate::filter::{filter_fn_one, Filter, One};
-use crate::reject::Rejection;
-use crate::reply::{Reply, Response};
+use tracing::instrument::WithSubscriber;
 
 /// Creates a Websocket Filter.
 ///
@@ -159,7 +159,8 @@ where
                     if let Err(err) = result {
                         tracing::debug!("ws upgrade error: {}", err);
                     }
-                });
+                })
+                .with_current_subscriber();
             ::tokio::task::spawn(fut);
         } else {
             tracing::debug!("ws couldn't be upgraded since no upgrade state was present");

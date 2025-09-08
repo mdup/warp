@@ -8,6 +8,8 @@ use std::sync::{
 use futures_util::{SinkExt, StreamExt, TryFutureExt};
 use tokio::sync::{mpsc, RwLock};
 use tokio_stream::wrappers::UnboundedReceiverStream;
+use tokio_tungstenite::tungstenite::{Message, WebSocket};
+use tracing::instrument::WithSubscriber;
 use warp::ws::{Message, WebSocket};
 use warp::Filter;
 
@@ -62,16 +64,19 @@ async fn user_connected(ws: WebSocket, users: Users) {
     let (tx, rx) = mpsc::unbounded_channel();
     let mut rx = UnboundedReceiverStream::new(rx);
 
-    tokio::task::spawn(async move {
-        while let Some(message) = rx.next().await {
-            user_ws_tx
-                .send(message)
-                .unwrap_or_else(|e| {
-                    eprintln!("websocket send error: {}", e);
-                })
-                .await;
+    tokio::task::spawn(
+        async move {
+            while let Some(message) = rx.next().await {
+                user_ws_tx
+                    .send(message)
+                    .unwrap_or_else(|e| {
+                        eprintln!("websocket send error: {}", e);
+                    })
+                    .await;
+            }
         }
-    });
+        .with_current_subscriber(),
+    );
 
     // Save the sender in our list of connected users.
     users.write().await.insert(my_id, tx);
